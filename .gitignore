@@ -1,0 +1,13 @@
+# Archivos de entorno y secretos
+.env
+
+# Carpetas de Python innecesarias
+__pycache__/
+
+
+# Entorno virtual
+venv/
+.venv/
+
+# Base de datos 
+chroma_db/

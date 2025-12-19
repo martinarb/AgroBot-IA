@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AgroBot - Vivero</title>
+    <style>
+        /* --- ESTILOS VISUALES (Diseño Azul/Violeta) --- */
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f0f2f5;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+        }
+
+        .chat-container {
+            width: 400px;
+            height: 600px;
+            background-color: white;
+            border-radius: 20px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .header {
+            /* Degradado Violeta a Azul */
+            background: linear-gradient(135deg, #6a11cb 0%, #2575fc 100%);
+            color: white;
+            padding: 20px;
+            text-align: center;
+            font-size: 1.2rem;
+            font-weight: bold;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .reset-btn {
+            background: rgba(255,255,255,0.2);
+            border: none;
+            color: white;
+            padding: 5px 10px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 0.8rem;
+        }
+        .reset-btn:hover { background: rgba(255,255,255,0.4); }
+
+        #chat-box {
+            flex: 1;
+            padding: 20px;
+            overflow-y: auto;
+            background-color: #f9f9f9;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        /* Burbujas de chat */
+        .message {
+            max-width: 80%;
+            padding: 12px 16px;
+            border-radius: 15px;
+            line-height: 1.4;
+            font-size: 0.95rem;
+            position: relative;
+        }
+
+        .user-message {
+            align-self: flex-end;
+            /* El mismo degradado para el usuario */
+            background: linear-gradient(135deg, #6a11cb 0%, #2575fc 100%);
+            color: white;
+            border-bottom-right-radius: 2px;
+        }
+
+        .bot-message {
+            align-self: flex-start;
+            background-color: #e4e6eb;
+            color: #333;
+            border-bottom-left-radius: 2px;
+            border: 1px solid #dcdcdc;
+        }
+
+        .filter-tag {
+            font-size: 0.7rem;
+            background-color: #d1fae5;
+            color: #065f46;
+            padding: 2px 6px;
+            border-radius: 4px;
+            margin-top: 5px;
+            display: inline-block;
+        }
+
+        .input-area {
+            padding: 20px;
+            background-color: white;
+            border-top: 1px solid #eee;
+            display: flex;
+            gap: 10px;
+        }
+
+        input {
+            flex: 1;
+            padding: 12px;
+            border: 2px solid #e4e6eb;
+            border-radius: 25px;
+            outline: none;
+            transition: border-color 0.3s;
+        }
+        input:focus { border-color: #2575fc; }
+
+        button.send-btn {
+            background: #2575fc;
+            color: white;
+            border: none;
+            padding: 12px 20px;
+            border-radius: 25px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: transform 0.1s;
+        }
+        button.send-btn:active { transform: scale(0.95); }
+
+        .loading { font-size: 0.8rem; color: #888; margin-left: 10px; display: none; }
+    </style>
+</head>
+<body>
+
+    <div class="chat-container">
+        <div class="header">
+            AgroBot 
+            <button class="reset-btn" onclick="resetChat()">Nuevo chat</button>
+        </div>
+        
+        <div id="chat-box">
+            <div class="message bot-message">
+                ¡Hola! Soy tu asistente del Vivero. ¿En qué planta estás interesado hoy?
+            </div>
+        </div>
+        <div class="loading" id="loading-indicator">Escribiendo...</div>
+
+        <div class="input-area">
+            <input type="text" id="user-input" placeholder="Pregunta sobre plantas..." onkeypress="handleEnter(event)">
+            <button class="send-btn" onclick="sendMessage()">Enviar</button>
+        </div>
+    </div>
+
+    <script>
+        // --- CEREBRO DEL FRONTEND (JAVASCRIPT) ---
+        
+        let chatHistory = []; 
+
+        async function sendMessage() {
+            const inputField = document.getElementById("user-input");
+            const loading = document.getElementById("loading-indicator");
+            const question = inputField.value.trim();
+
+            if (!question) return; 
+
+            // Mostrar mensaje usuario
+            appendMessage(question, "user");
+            inputField.value = "";
+            loading.style.display = "block"; 
+
+            try {
+                const response = await fetch("http://localhost:8000/ask", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        question: question,
+                        chat_history: chatHistory 
+                    })
+                });
+
+                const data = await response.json();
+
+                loading.style.display = "none";
+                // Aquí usamos la respuesta formateada
+                appendMessage(data.answer, "bot", data.detected_filter);
+
+                chatHistory.push({ "role": "user", "content": question });
+                chatHistory.push({ "role": "assistant", "content": data.answer });
+
+            } catch (error) {
+                loading.style.display = "none";
+                appendMessage("Error de conexión. Revisa la terminal de Python.", "bot");
+                console.error(error);
+            }
+        }
+
+        // --- NUEVA FUNCIÓN MÁGICA: Convertir Markdown a HTML bonito ---
+        function formatText(text) {
+            if (!text) return "";
+            
+            // 1. Convertir negritas
+            let formatted = text.replace(/\*\*(.*?)\*\*/g, '<b>$1</b>');
+            
+            // 2. CORRECCIÓN: Usar <br> simple en lugar de <div>
+            // Esto hará que las listas se vean pegaditas y prolijas.
+            formatted = formatted.replace(/- /g, '<br>• ');
+
+            // 3. Convertir saltos de línea normales (los que separan las plantas)
+            formatted = formatted.replace(/\n/g, '<br>');
+
+            return formatted;
+        }
+
+        function appendMessage(text, sender, filter = null) {
+            const chatBox = document.getElementById("chat-box");
+            const div = document.createElement("div");
+            div.classList.add("message", sender === "user" ? "user-message" : "bot-message");
+            
+            // APLICAMOS EL FORMATO AQUÍ
+            let content = sender === "bot" ? formatText(text) : text;
+            
+            if (filter && filter !== "None") {
+                content += `<br><span class="filter-tag">Filtro: ${filter}</span>`;
+            }
+            
+            div.innerHTML = content;
+            chatBox.appendChild(div);
+            chatBox.scrollTop = chatBox.scrollHeight; 
+        }
+
+        function resetChat() {
+            chatHistory = []; 
+            document.getElementById("chat-box").innerHTML = `
+                <div class="message bot-message">Memoria borrada. ¿En qué más puedo ayudarte?</div>
+            `;
+        }
+
+        function handleEnter(event) {
+            if (event.key === "Enter") sendMessage();
+        }
+    </script>
+</body>
+</html>
